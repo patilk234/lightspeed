@@ -5,5 +5,10 @@ services:
     ports:
       - "8080:8080"
     volumes:
-      - ./lightspeed.db:/data/lightspeed.db
+      #- ./lightspeed.db:/data/lightspeed.db
+      # mount host uploads directory into container
+      - ./uploads:/data/uploads
     restart: unless-stopped
+    environment:
+      - LIGHTSPEED_UPLOAD_DIR=/data/uploads
+      #- LIGHTSPEED_STATIC_DIR=/usr/local/share/lightspeed/web/static

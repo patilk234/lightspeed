@@ -29,7 +29,11 @@ COPY --from=go-builder /app/web/static /usr/local/share/lightspeed/web/static
 # persist DB under /data; if none exists an empty file will be created at runtime
 COPY --from=go-builder /app/lightspeed.db /data/lightspeed.db
 WORKDIR /data
+# ensure uploads directory exists in image and is owned appropriately
+RUN mkdir -p /data/uploads && chmod 755 /data/uploads
+VOLUME ["/data/uploads"]
 EXPOSE 8080
 USER 0
 ENV LIGHTSPEED_STATIC_DIR=/usr/local/share/lightspeed/web/static
+ENV LIGHTSPEED_UPLOAD_DIR=/data/uploads
 CMD ["/usr/local/bin/lightspeed"]

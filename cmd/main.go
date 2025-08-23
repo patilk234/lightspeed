@@ -49,6 +49,10 @@ func main() {
 			break
 		}
 	}
+	// allow environment to override config file (useful for docker-compose)
+	if v := os.Getenv("LIGHTSPEED_UPLOAD_DIR"); v != "" {
+		cfg.UploadDir = v
+	}
 	uploadDir = cfg.UploadDir
 	if uploadDir == "" {
 		uploadDir = "/data/uploads"

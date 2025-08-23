@@ -147,20 +147,22 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
 						const speed = blob.size / Math.max(duration, 0.001); // bytes/sec
 						// smooth speed with an exponential moving average to reduce UI flicker
 						const alpha = 0.2; // smoothing factor (0..1) — lower is smoother
+						// use an in-memory cache to avoid writing to localStorage every chunk; persist at most once/sec
+						( (window as any)._uploadSpeedCache = (window as any)._uploadSpeedCache || {} );
+						const cacheEntry = (window as any)._uploadSpeedCache[uploadId] = (window as any)._uploadSpeedCache[uploadId] || { avgSpeed: 0, lastSaved: 0 };
 						let avgSpeed = speed;
-						try {
-							const prevRaw = localStorage.getItem('upload_speed_' + uploadId);
-							if (prevRaw) {
-								const prev = JSON.parse(prevRaw);
-								if (prev && typeof prev.avgSpeed === 'number') {
-									avgSpeed = alpha * speed + (1 - alpha) * prev.avgSpeed;
-								}
-							}
-						} catch (e) {
-							// ignore parse errors
+						if (typeof cacheEntry.avgSpeed === 'number' && cacheEntry.avgSpeed > 0) {
+							avgSpeed = alpha * speed + (1 - alpha) * cacheEntry.avgSpeed;
 						}
-						const speedState = { uploadId, speed, avgSpeed, ts: Date.now() };
-						localStorage.setItem('upload_speed_' + uploadId, JSON.stringify(speedState));
+						// update in-memory cache
+						cacheEntry.avgSpeed = avgSpeed;
+						const now = Date.now();
+						// persist to localStorage at most once per second per upload
+						if (!cacheEntry.lastSaved || (now - cacheEntry.lastSaved) >= 1000) {
+							const speedState = { uploadId, speed, avgSpeed, ts: now };
+							try { localStorage.setItem('upload_speed_' + uploadId, JSON.stringify(speedState)); } catch (e) { /* ignore quota errors */ }
+							cacheEntry.lastSaved = now;
+						}
 						if (res.status === 201 || res.status === 200) {
 							updateProgress(idx+1);
 							// if server returned assembled filename (json), append to list
