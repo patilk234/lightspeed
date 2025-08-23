@@ -1,0 +1,8 @@
+node_modules
+webui/node_modules
+**/*.log
+*.tmp
+.vscode
+.git
+**/dist
+**/build

@@ -1,0 +1,245 @@
+import React, { useState, useEffect } from 'react';
+import { createRoot } from 'react-dom/client';
+
+// Minimal, modern styles (CSS-in-JS)
+const styles: Record<string, React.CSSProperties> = {
+  root: { fontFamily: 'Inter, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial', background: '#f6f8fa', minHeight: '100vh', padding: 24 },
+  header: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 },
+  brand: { fontSize: 20, fontWeight: 700, color: '#0f172a' },
+  card: { background: '#fff', borderRadius: 12, padding: 16, boxShadow: '0 6px 18px rgba(15,23,42,0.06)' },
+  formRow: { display: 'flex', gap: 8, alignItems: 'center' },
+  input: { padding: '10px 12px', borderRadius: 8, border: '1px solid #e6e9ef', minWidth: 200 },
+  btnPrimary: { background: '#0ea5a4', color: '#fff', padding: '8px 12px', borderRadius: 8, border: 'none', cursor: 'pointer' },
+  btnGhost: { background: 'transparent', color: '#0f172a', padding: '8px 12px', borderRadius: 8, border: '1px solid #e6e9ef', cursor: 'pointer' },
+  userRow: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 12px', borderRadius: 10, border: '1px solid #f0f2f5', background: '#fff' },
+  smallMuted: { color: '#6b7280', fontSize: 12 },
+  checkbox: { width: 18, height: 18 }
+};
+
+const readCSRF = () => {
+  const cookies = document.cookie.split(';');
+  for (let c of cookies) {
+    const [key, ...val] = c.trim().split('=');
+    if (key === 'lightspeed_csrf') return decodeURIComponent(val.join('='));
+  }
+  return '';
+};
+
+const apiFetch = (input: RequestInfo, init?: RequestInit) => {
+  const method = (init && init.method) ? init.method.toUpperCase() : 'GET';
+  const isMutating = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(method);
+  const headers: Record<string, string> = {};
+  if (init && init.headers) {
+    try { Object.assign(headers, init.headers as Record<string,string>); } catch (e) {}
+  }
+  if (isMutating) headers['X-CSRF-Token'] = readCSRF();
+  const merged: RequestInit = Object.assign({}, init || {}, { headers, credentials: 'include' as RequestCredentials });
+  return fetch(input, merged);
+};
+
+type User = { id: number; username: string };
+type Audit = { id: number; ts?: string; user?: string; action: string; detail?: string };
+
+function Dashboard({ onLogout }: { onLogout: () => void }) {
+  const [selectedSetting, setSelectedSetting] = useState<'users'|'audit'|'about'>('users');
+  const [users, setUsers] = useState<User[]>([]);
+  const [audits, setAudits] = useState<Audit[]>([]);
+  const [userQuery, setUserQuery] = useState('');
+  const [selectedUserIds, setSelectedUserIds] = useState<number[]>([]);
+  const [message, setMessage] = useState<string | null>(null);
+
+  const fetchUsers = async (query?: string) => {
+    try {
+      const q = typeof query !== 'undefined' ? query : (userQuery || '');
+      const res = await fetch('/api/users?q=' + encodeURIComponent(q), { credentials: 'include' as RequestCredentials });
+      if (res.ok) {
+        const data = await res.json().catch(() => null);
+        if (Array.isArray(data)) setUsers(data as User[]);
+        else setUsers([]);
+      } else setUsers([]);
+    } catch (e) { console.error('fetchUsers error', e); setUsers([]); }
+  };
+
+  const fetchAudits = async () => {
+    try {
+      const res = await fetch('/api/audit', { credentials: 'include' as RequestCredentials });
+      if (res.ok) {
+        const data = await res.json().catch(() => null);
+        if (data && Array.isArray(data.items)) setAudits(data.items as Audit[]);
+      }
+    } catch (e) { console.error('fetchAudits error', e); }
+  };
+
+  useEffect(() => { fetchAudits(); }, []);
+
+  const addUser = async (username: string, password: string) => {
+    try {
+      const res = await apiFetch('/api/users', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username, password }) });
+      if (res.status === 201) {
+        setMessage('User created'); fetchUsers('');
+      } else {
+        const txt = await res.text(); setMessage('Error: ' + txt);
+      }
+    } catch (e) { console.error(e); setMessage('Network error'); }
+  };
+
+  const deleteUser = async (id:number) => {
+    try {
+      const res = await apiFetch('/api/users/' + id, { method: 'DELETE' });
+      if (res.ok || res.status === 204) fetchUsers('');
+    } catch (e) { console.error('deleteUser error', e); }
+  };
+
+  return (
+    <div style={styles.root}>
+      <div style={styles.header}>
+        <div style={styles.brand}>Lightspeed</div>
+        <div>
+          <button style={styles.btnGhost as any} onClick={onLogout}>Logout</button>
+        </div>
+      </div>
+
+      <div style={{ display: 'grid', gap: 20 }}>
+        <div style={styles.card}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+            <h3 style={{ margin: 0 }}>Settings</h3>
+            <div>
+              <button style={{ ...styles.btnGhost, marginRight: 8 }} onClick={() => setSelectedSetting('users')}>Users</button>
+              <button style={styles.btnGhost} onClick={() => setSelectedSetting('audit')}>Audit</button>
+            </div>
+          </div>
+
+          {selectedSetting === 'users' && (
+            <div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
+                <input style={styles.input as any} placeholder="Search users" value={userQuery} onChange={e => setUserQuery(e.target.value)} />
+                <button style={styles.btnPrimary as any} onClick={() => fetchUsers()}>Search</button>
+                <button style={styles.btnGhost as any} onClick={() => { setUserQuery(''); fetchUsers(''); }}>Show all</button>
+                <div style={{ flex: 1 }} />
+                <button style={styles.btnPrimary as any} onClick={() => { const u = prompt('Username'); const p = prompt('Password'); if (u && p) addUser(u,p); }}>Add user</button>
+              </div>
+
+              {users.length === 0 ? (
+                <div style={styles.smallMuted}>No users found.</div>
+              ) : (
+                <div style={{ display: 'grid', gap: 8 }}>
+                  <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+                    <button style={{ ...styles.btnPrimary, background: '#ef4444' } as any} disabled={selectedUserIds.length === 0} onClick={() => {
+                      if (!confirm(`Delete ${selectedUserIds.length} selected user(s)?`)) return;
+                      (async () => {
+                        for (const id of selectedUserIds) await deleteUser(id);
+                        setSelectedUserIds([]);
+                        fetchUsers('');
+                      })();
+                    }}>Delete Selected</button>
+                  </div>
+
+                  {users.map(u => (
+                    <div key={u.id} style={styles.userRow}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                        <input type="checkbox" style={styles.checkbox} checked={selectedUserIds.includes(u.id)} onChange={e => {
+                          if (e.target.checked) setSelectedUserIds(ids => [...ids, u.id]); else setSelectedUserIds(ids => ids.filter(id => id !== u.id));
+                        }} />
+                        <div>
+                          <div style={{ fontWeight: 600 }}>{u.username}</div>
+                          <div style={styles.smallMuted}>ID: {u.id}</div>
+                        </div>
+                      </div>
+
+                      <div style={{ display: 'flex', gap: 8 }}>
+                        <button style={styles.btnGhost as any} onClick={() => {
+                          const newName = prompt('New username', u.username);
+                          if (!newName) return;
+                          (async () => {
+                            try {
+                              const res = await apiFetch('/api/users/' + u.id, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: newName }) });
+                              if (res.ok) fetchUsers(''); else alert('Error: ' + await res.text());
+                            } catch (e) { console.error(e); }
+                          })();
+                        }}>Edit</button>
+                        <button style={{ ...styles.btnPrimary, background: '#ef4444' } as any} onClick={() => { if (confirm('Delete this user?')) deleteUser(u.id); }}>Delete</button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {selectedSetting === 'audit' && (
+            <div>
+              <h4>Audit logs</h4>
+              <div style={styles.smallMuted}>Recent activity by users and system</div>
+              <div style={{ marginTop: 12 }}>
+                {audits.length === 0 ? <div style={styles.smallMuted}>No audits</div> : (
+                  <div style={{ display: 'grid', gap: 8 }}>
+                    {audits.map(a => (
+                      <div key={a.id} style={{ padding: 10, borderRadius: 8, background: '#fff' }}>
+                        <div style={{ fontWeight: 600 }}>{a.action}</div>
+                        <div style={styles.smallMuted}>{a.user ?? 'system'} — {a.ts ?? ''}</div>
+                        {a.detail && <div style={{ marginTop: 8 }}>{a.detail}</div>}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function LoginApp() {
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [loggedIn, setLoggedIn] = useState(false);
+
+  useEffect(() => {
+    (async () => {
+      try {
+        const res = await fetch('/api/me', { credentials: 'include' });
+        if (res.ok) {
+          const data = await res.json().catch(() => null);
+          if (data && data.user) setLoggedIn(true);
+        }
+      } catch (e) {}
+    })();
+  }, []);
+
+  const doLogin = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    try {
+      const res = await fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'include', body: JSON.stringify({ username, password }) });
+      if (res.ok) setLoggedIn(true); else alert('Login failed');
+    } catch (e) { alert('Network error'); }
+  };
+
+  const doLogout = () => {
+    fetch('/api/logout', { method: 'POST', credentials: 'include' }).finally(() => setLoggedIn(false));
+  };
+
+  if (loggedIn) return <Dashboard onLogout={doLogout} />;
+
+  return (
+    <div style={{ ...styles.root, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+      <div style={{ width: 460 }}>
+        <div style={styles.card}>
+          <h2>Lightspeed</h2>
+          <form onSubmit={doLogin} style={{ display: 'grid', gap: 10 }}>
+            <input value={username} onChange={e => setUsername(e.target.value)} placeholder="Username" style={styles.input as any} />
+            <input value={password} onChange={e => setPassword(e.target.value)} placeholder="Password" type="password" style={styles.input as any} />
+            <div style={{ display: 'flex', gap: 8 }}>
+              <button style={styles.btnPrimary as any} type="submit">Login</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+const rootElement = document.getElementById('root');
+if (rootElement) createRoot(rootElement).render(<LoginApp />);

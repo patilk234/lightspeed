@@ -1,0 +1,61 @@
+# Go
+/bin/
+/build/
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+*.test
+coverage.out
+
+# Database
+*.db
+*.sqlite
+*.sqlite3
+lightspeed.db
+
+# Logs
+*.log
+server.log
+
+# Node / webui
+/webui/node_modules/
+/webui/dist/
+/webui/build/
+/webui/.cache/
+/webui/.pnp.cjs
+/webui/.pnp.js
+/webui/.parcel-cache/
+/webui/.next/
+/webui/out/
+node_modules/
+dist/
+
+# Web static build artifacts
+/web/static/bundle.js
+/web/static/*.map
+
+# Environment files
+.env
+.env.local
+.env.*.local
+
+# IDEs and editors
+.vscode/
+.idea/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+
+# macOS / Windows
+.DS_Store
+Thumbs.db
+
+# TypeScript
+*.tsbuildinfo
+
+# Misc
+tmp/
+temp/

@@ -1,0 +1,9 @@
+version: '3.8'
+services:
+  lightspeed:
+    build: .
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./lightspeed.db:/data/lightspeed.db
+    restart: unless-stopped
