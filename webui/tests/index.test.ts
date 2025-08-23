@@ -1,5 +1,12 @@
-test('renders hello user', () => {
+test('renders dashboard when session present', () => {
 	document.body.innerHTML = '<div id="root"></div>';
+	// simulate logged-in session
+	(global as any).localStorage = {
+		getItem: (k: string) => (k === 'lightspeed_session' ? 'admin' : null),
+		setItem: () => {},
+		removeItem: () => {}
+	};
 	require('../src/index');
-	expect(document.getElementById('root')?.innerHTML).toBe('<h1>Hello user</h1>');
+	// Dashboard contains welcome text
+	expect(document.body.innerHTML).toContain('Welcome, you are logged in!');
 });

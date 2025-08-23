@@ -14,6 +14,8 @@ RUN apt-get update && apt-get install -y build-essential libsqlite3-dev ca-certi
 COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
+	# ensure build does not accidentally pick up a host DB file; create a clean empty DB in the image
+	RUN touch /app/lightspeed.db
 # copy frontend build from node stage
 COPY --from=node-builder /app/web/static ./web/static
 ENV CGO_ENABLED=1

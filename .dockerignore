@@ -6,3 +6,8 @@ webui/node_modules
 .git
 **/dist
 **/build
+
+# exclude local db and env files
+lightspeed.db
+.env
+web/static/bundle.js

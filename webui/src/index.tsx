@@ -303,12 +303,14 @@ function Login() {
 	const [password, setPassword] = useState('');
 	const [message, setMessage] = useState<string | null>(null);
 	const [success, setSuccess] = useState(false);
-	const [loggedIn, setLoggedIn] = useState(false);
-
-	useEffect(() => {
-		const session = localStorage.getItem('lightspeed_session');
-		if (session) setLoggedIn(true);
-	}, []);
+	// initialize loggedIn synchronously from localStorage to avoid a flash of the wrong UI
+	const [loggedIn, setLoggedIn] = useState<boolean>(() => {
+		try {
+			return !!localStorage.getItem('lightspeed_session');
+		} catch (e) {
+			return false;
+		}
+	});
 
 	const handleSubmit = async (e: React.FormEvent) => {
 		e.preventDefault();
