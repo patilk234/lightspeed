@@ -16,6 +16,10 @@ import (
 
 var auth *internal.AuthService
 var uploadDir string
+// Version info - populated at build time via -ldflags
+var Version = "dev"
+var Commit = "none"
+var BuildTime = ""
 
 type Config struct {
 	UploadDir string `json:"upload_dir"`
@@ -599,24 +603,38 @@ func uploadAbortHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 func settingsHandler(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
+	switch r.Method {
+	case http.MethodGet:
+		// expose version and runtime info
+		resp := map[string]string{
+			"version":   Version,
+			"commit":    Commit,
+			"build_time": BuildTime,
+			"upload_dir": uploadDir,
+		}
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(resp)
+		return
+	case http.MethodPost:
+		actor := r.Header.Get("X-Actor")
+		if actor == "" {
+			actor = "system"
+		}
+		var payload map[string]interface{}
+		_ = json.NewDecoder(r.Body).Decode(&payload)
+		detail := ""
+		if k, ok := payload["key"].(string); ok {
+			detail = k
+		}
+		if err := auth.LogAudit(actor, "settings_change", detail); err != nil {
+			log.Printf("audit log error: %v", err)
+		}
+		w.WriteHeader(http.StatusOK)
+		return
+	default:
 		w.WriteHeader(http.StatusMethodNotAllowed)
 		return
 	}
-	actor := r.Header.Get("X-Actor")
-	if actor == "" {
-		actor = "system"
-	}
-	var payload map[string]interface{}
-	_ = json.NewDecoder(r.Body).Decode(&payload)
-	detail := ""
-	if k, ok := payload["key"].(string); ok {
-		detail = k
-	}
-	if err := auth.LogAudit(actor, "settings_change", detail); err != nil {
-		log.Printf("audit log error: %v", err)
-	}
-	w.WriteHeader(http.StatusOK)
 }
 
 // loggingMiddleware logs incoming requests with method, path, duration and status.

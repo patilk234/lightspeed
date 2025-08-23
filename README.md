@@ -82,3 +82,10 @@ docker compose up --build
 ```
 
 The SQLite database is persisted to `lightspeed.db` in the project root via a volume.
+
+## Version & releases
+
+- The HTTP API exposes runtime version info at `GET /api/settings` which returns JSON with `version`, `commit`, `build_time`, and `upload_dir`.
+- Releases are produced by tagging the repo (e.g. `git tag -a v1.2.3 -m "Release v1.2.3" && git push origin v1.2.3`).
+- A GitHub Actions workflow (`.github/workflows/release.yml`) builds binaries, creates a GitHub Release, uploads artifacts and pushes Docker images when a `vMAJOR.MINOR.PATCH` tag is pushed.
+
