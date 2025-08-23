@@ -24,7 +24,10 @@ npm install
 
 ### 2. Build TypeScript UI
 ```bash
+# build (recommended) or run webpack directly for development output
 npm run build
+# or to build the bundle with progress and color output:
+npx webpack --color --progress
 ```
 
 ### 3. Start Go server
@@ -56,6 +59,9 @@ npm test
 - The UI is served from `web/static/index.html`.
 - Update Go and TypeScript code in their respective folders.
 - For advanced features, add code in `internal/`, `pkg/`, and extend the UI in `webui/src/`.
+
+## Features
+- Audit logs with pagination and filtering are available under Settings → Audit logs in the UI.
 
 ## Docker
 
