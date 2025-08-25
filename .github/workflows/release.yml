@@ -50,10 +50,10 @@ jobs:
           GOARCH=arm64 CC=aarch64-linux-gnu-gcc go build -ldflags "-X main.Version=${VERSION#v} -X main.Commit=$(git rev-parse --short HEAD) -X main.BuildTime=$(date -u +%Y-%m-%dT%H:%M:%SZ)" -o lightspeed-linux-arm64 cmd/main.go
           # build windows/amd64 (CGO disabled)
           CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -ldflags "-X main.Version=${VERSION#v} -X main.Commit=$(git rev-parse --short HEAD) -X main.BuildTime=$(date -u +%Y-%m-%dT%H:%M:%SZ)" -o lightspeed-windows-amd64.exe cmd/main.go
-          # build darwin/amd64
-          GOOS=darwin GOARCH=amd64 go build -ldflags "-X main.Version=${VERSION#v} -X main.Commit=$(git rev-parse --short HEAD) -X main.BuildTime=$(date -u +%Y-%m-%dT%H:%M:%SZ)" -o lightspeed-darwin-amd64 cmd/main.go
-          # build darwin/arm64
-          GOOS=darwin GOARCH=arm64 go build -ldflags "-X main.Version=${VERSION#v} -X main.Commit=$(git rev-parse --short HEAD) -X main.BuildTime=$(date -u +%Y-%m-%dT%H:%M:%SZ)" -o lightspeed-darwin-arm64 cmd/main.go
+          # build darwin/amd64 (CGO disabled)
+          CGO_ENABLED=0 GOOS=darwin GOARCH=amd64 go build -ldflags "-X main.Version=${VERSION#v} -X main.Commit=$(git rev-parse --short HEAD) -X main.BuildTime=$(date -u +%Y-%m-%dT%H:%M:%SZ)" -o lightspeed-darwin-amd64 cmd/main.go
+          # build darwin/arm64 (CGO disabled)
+          CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -ldflags "-X main.Version=${VERSION#v} -X main.Commit=$(git rev-parse --short HEAD) -X main.BuildTime=$(date -u +%Y-%m-%dT%H:%M:%SZ)" -o lightspeed-darwin-arm64 cmd/main.go
 
       - name: Create release and upload binaries
         uses: ncipollo/release-action@v1
