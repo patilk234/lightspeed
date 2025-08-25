@@ -37,7 +37,10 @@ jobs:
       - name: Build binaries
         env:
           VERSION: ${{ github.ref_name }}
+          CGO_ENABLED: 1
         run: |
+          # Ensure assets are present (if using go:embed)
+          ls assets/static
           # build linux/amd64
           go build -ldflags "-X main.Version=${VERSION#v} -X main.Commit=$(git rev-parse --short HEAD) -X main.BuildTime=$(date -u +%Y-%m-%dT%H:%M:%SZ)" -o lightspeed-linux-amd64 cmd/main.go
           # build linux/arm64
@@ -73,7 +76,7 @@ jobs:
         with:
           username: ${{ vars.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
-          
+
       - name: Build and push Docker image
         uses: docker/build-push-action@v5
         with:
