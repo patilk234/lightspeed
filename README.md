@@ -89,3 +89,59 @@ The SQLite database is persisted to `lightspeed.db` in the project root via a vo
 - Releases are produced by tagging the repo (e.g. `git tag -a v1.2.3 -m "Release v1.2.3" && git push origin v1.2.3`).
 - A GitHub Actions workflow (`.github/workflows/release.yml`) builds binaries, creates a GitHub Release, uploads artifacts and pushes Docker images when a `vMAJOR.MINOR.PATCH` tag is pushed.
 
+## Building standalone binaries (release)
+
+This project provides scripts to build self-contained binaries that embed the web UI. The binary still needs writable storage for the SQLite DB and uploads directory (it will create them on first run).
+
+1) Host-only (fast, builds for your current OS/ARCH):
+```bash
+# builds for the host platform only
+./scripts/build_release.sh host
+```
+
+2) Install cross-compilers locally (Debian/Ubuntu) to enable cross-building for ARM/Linux and Windows (mingw):
+```bash
+# run as root
+sudo ./scripts/install_cross_compilers.sh
+
+# then run the release build (will pick cross compilers if available)
+./scripts/build_release.sh
+```
+
+3) Docker-based cross-build (no sudo to install toolchains; requires Docker):
+```bash
+# builds linux/arm64 and windows/amd64 via dockcross images
+./scripts/docker_cross_build.sh linux/arm64 windows/amd64
+```
+
+Artifacts are placed in `dist/` and packaged (tar.gz for unix, zip for windows). Each archive contains a small `README.txt` with usage examples.
+
+Runtime flags
+
+The built binary accepts CLI args to override defaults:
+- `--port` (default 8080)
+- `--upload-dir` (path to store uploads)
+- `--static-dir` (serve static files from disk instead of embedded)
+- `--db` (sqlite DB path)
+- `--config` (path to config.json)
+
+Example:
+```bash
+# run with custom upload dir and port
+./lightspeed --port 9090 --upload-dir /var/lib/lightspeed/uploads --db ./lightspeed.db
+```
+
+Notes
+- Building macOS (darwin) binaries from Linux is not supported by these scripts — use a macOS runner or osxcross with a macOS SDK.
+- Because sqlite uses cgo, cross-compiles require a working cross C toolchain; use the installer script or Docker approach above.
+
+Database behaviour & startup logging
+-----------------------------------
+
+- Default DB path: if you don't pass `--db`, the server uses `./lightspeed.db` (the current working directory) and will create the file if it does not exist.
+- If the process cannot create the DB file in the current directory due to permissions, start the binary with `--db /path/to/writable/lightspeed.db` or run it from a writable directory.
+- At startup the server logs absolute paths for the DB and the uploads directory. This makes it easy to verify which DB file is in use.
+- For debugging embedded UI files you can set `LIGHTSPEED_DEBUG_EMBED=1` before starting the binary; when set the server will log the embedded static filenames at startup.
+
+
+

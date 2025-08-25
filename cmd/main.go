@@ -2,9 +2,12 @@ package main
 
 import (
 	"encoding/json"
+	"flag"
 	"fmt"
 	"io"
+	fst "io/fs"
 	"lightspeed/internal"
+	"lightspeed/assets"
 	"log"
 	"net/http"
 	"os"
@@ -21,16 +24,27 @@ var Version = "dev"
 var Commit = "none"
 var BuildTime = ""
 
+// use embedded assets from module root
+var embeddedStatic = assets.EmbeddedFS
+
 type Config struct {
 	UploadDir string `json:"upload_dir"`
 }
 
 func main() {
+	// command-line flags to override defaults at runtime
+	port := flag.String("port", "8080", "listen port")
+	uploadFlag := flag.String("upload-dir", "", "upload directory")
+	staticFlag := flag.String("static-dir", "", "static files directory")
+	dbFlag := flag.String("db", "./lightspeed.db", "sqlite db path")
+	cfgFlag := flag.String("config", "", "config.json path (overrides embedded/default)")
+	flag.Parse()
+
 	exePath, _ := os.Executable()
 	exeDir := filepath.Dir(exePath)
 
-	// use project-relative db if present, else the working dir
-	dbPath := filepath.Join("./", "lightspeed.db")
+	// use db path from flag (or default to ./lightspeed.db)
+	dbPath := *dbFlag
 	var err error
 	auth, err = internal.NewAuthService(dbPath)
 	if err != nil {
@@ -41,9 +55,13 @@ func main() {
 		// ignore unique constraint errors
 		log.Printf("CreateUser: %v", err)
 	}
-	// load config (prefer executable dir, then working dir)
+	// load config (prefer explicit flag, then executable dir, then working dir)
 	cfg := Config{UploadDir: "/data/uploads"}
-	cfgPaths := []string{filepath.Join(exeDir, "config.json"), "./config.json"}
+	cfgPaths := []string{}
+	if *cfgFlag != "" {
+		cfgPaths = append(cfgPaths, *cfgFlag)
+	}
+	cfgPaths = append(cfgPaths, filepath.Join(exeDir, "config.json"), "./config.json")
 	for _, p := range cfgPaths {
 		if _, err := os.Stat(p); err == nil {
 			b, err := os.ReadFile(p)
@@ -56,6 +74,10 @@ func main() {
 	// allow environment to override config file (useful for docker-compose)
 	if v := os.Getenv("LIGHTSPEED_UPLOAD_DIR"); v != "" {
 		cfg.UploadDir = v
+	}
+	// flag overrides environment/config
+	if *uploadFlag != "" {
+		cfg.UploadDir = *uploadFlag
 	}
 	uploadDir = cfg.UploadDir
 	if uploadDir == "" {
@@ -77,18 +99,48 @@ func main() {
 		// created or already exists
 		log.Printf("using uploadDir=%s", uploadDir)
 	}
-	// Serve static files relative to the executable directory (works in container)
-	staticDir := filepath.Join(exeDir, "web", "static")
-	// if a static dir is provided via environment (used in container), prefer it
-	if envDir := os.Getenv("LIGHTSPEED_STATIC_DIR"); envDir != "" {
+	// Serve static files: preference order - flag, env, exe dir, project path, embedded
+	staticDir := ""
+	if *staticFlag != "" {
+		staticDir = *staticFlag
+	} else if envDir := os.Getenv("LIGHTSPEED_STATIC_DIR"); envDir != "" {
 		staticDir = envDir
+	} else {
+		// prefer static next to the executable (useful when running from installed location)
+		preferred := filepath.Join(exeDir, "web", "static")
+		if _, err := os.Stat(preferred); err == nil {
+			staticDir = preferred
+		} else {
+			// fallback to project path
+			staticDir = "./web/static"
+		}
 	}
-	if _, err := os.Stat(staticDir); os.IsNotExist(err) {
-		// fallback to project path
-		staticDir = "./web/static"
+
+	// choose static handler: on-disk directory if available, otherwise use embedded FS
+	var staticHandler http.Handler
+	if fi, err := os.Stat(staticDir); err == nil && fi.IsDir() {
+		staticHandler = http.StripPrefix("/static/", http.FileServer(http.Dir(staticDir)))
+	} else {
+		// attempt to serve embedded static files
+	if sub, err := fst.Sub(embeddedStatic, "static"); err == nil {
+			// optional debug: list embedded files when env LIGHTSPEED_DEBUG_EMBED=1
+			if os.Getenv("LIGHTSPEED_DEBUG_EMBED") == "1" {
+				log.Printf("embedded static files:")
+				if ents, err := fst.ReadDir(sub, "."); err == nil {
+					for _, e := range ents {
+						log.Printf(" - %s", e.Name())
+					}
+				} else {
+					log.Printf(" - readdir error: %v", err)
+				}
+			}
+			staticHandler = http.StripPrefix("/static/", http.FileServer(http.FS(sub)))
+		} else {
+			// last resort: 404 handler
+			staticHandler = http.NotFoundHandler()
+		}
 	}
-	fs := http.FileServer(http.Dir(staticDir))
-	http.Handle("/static/", http.StripPrefix("/static/", fs))
+	http.Handle("/static/", staticHandler)
 	http.HandleFunc("/api/login", loginHandler)
 	http.HandleFunc("/api/users", usersHandler)
 	http.HandleFunc("/api/audit", auditHandler)
@@ -102,6 +154,14 @@ func main() {
 	http.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		indexPath := filepath.Join(staticDir, "index.html")
 		if _, err := os.Stat(indexPath); os.IsNotExist(err) {
+			// try embedded index
+			if sub, err := fst.Sub(embeddedStatic, "static"); err == nil {
+				if data, err := fst.ReadFile(sub, "index.html"); err == nil {
+					w.Header().Set("Content-Type", "text/html; charset=utf-8")
+					w.Write(data)
+					return
+				}
+			}
 			http.NotFound(w, r)
 			return
 		}
@@ -121,8 +181,17 @@ func main() {
 		log.Printf("staticDir=%s not found: %v", staticDir, err)
 	}
 
-	log.Printf("Server started at :8080; db=%s", dbPath)
-	log.Fatal(http.ListenAndServe(":8080", loggedMux))
+	// print absolute paths for db and upload dir to aid debugging
+	dbAbs := dbPath
+	if p, err := filepath.Abs(dbPath); err == nil {
+		dbAbs = p
+	}
+	uploadAbs := uploadDir
+	if p, err := filepath.Abs(uploadDir); err == nil {
+		uploadAbs = p
+	}
+	log.Printf("Server started at :%s; db=%s; upload_dir=%s", *port, dbAbs, uploadAbs)
+	log.Fatal(http.ListenAndServe(":"+*port, loggedMux))
 }
 
 // stripTimestamp returns original filename if storedName has timestamp prefix: YYYYMMDD_HHMMSS_<orig>

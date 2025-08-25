@@ -4,6 +4,8 @@ import (
 	"database/sql"
 	_ "github.com/mattn/go-sqlite3"
 	"golang.org/x/crypto/bcrypt"
+	"os"
+	"path/filepath"
 )
 
 type AuthService struct {
@@ -24,6 +26,31 @@ type Audit struct {
 }
 
 func NewAuthService(dbPath string) (*AuthService, error) {
+	// Ensure parent directory exists (sqlite will create the file but
+	// requires the containing directory to exist). If dbPath is just a
+	// filename ("lightspeed.db") Dir returns "." which we skip.
+	parent := filepath.Dir(dbPath)
+	if parent != "." && parent != "" {
+		if err := os.MkdirAll(parent, 0755); err != nil {
+			return nil, err
+		}
+	}
+
+	// If parent is current directory ("."), ensure the file exists so sqlite can open it.
+	// This handles cases where the process cwd is writable but the sqlite driver reports
+	// "unable to open database file" when the file doesn't yet exist.
+	if parent == "." || parent == "" {
+		if dbPath != "" && dbPath != ":memory:" {
+			if _, err := os.Stat(dbPath); os.IsNotExist(err) {
+				f, err := os.OpenFile(dbPath, os.O_RDWR|os.O_CREATE, 0644)
+				if err != nil {
+					return nil, err
+				}
+				f.Close()
+			}
+		}
+	}
+
 	db, err := sql.Open("sqlite3", dbPath)
 	if err != nil {
 		return nil, err
