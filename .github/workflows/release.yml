@@ -42,6 +42,12 @@ jobs:
           go build -ldflags "-X main.Version=${VERSION#v} -X main.Commit=$(git rev-parse --short HEAD) -X main.BuildTime=$(date -u +%Y-%m-%dT%H:%M:%SZ)" -o lightspeed-linux-amd64 cmd/main.go
           # build linux/arm64
           GOARCH=arm64 go build -ldflags "-X main.Version=${VERSION#v} -X main.Commit=$(git rev-parse --short HEAD) -X main.BuildTime=$(date -u +%Y-%m-%dT%H:%M:%SZ)" -o lightspeed-linux-arm64 cmd/main.go
+          # build windows/amd64
+          GOOS=windows GOARCH=amd64 go build -ldflags "-X main.Version=${VERSION#v} -X main.Commit=$(git rev-parse --short HEAD) -X main.BuildTime=$(date -u +%Y-%m-%dT%H:%M:%SZ)" -o lightspeed-windows-amd64.exe cmd/main.go
+          # build darwin/amd64
+          GOOS=darwin GOARCH=amd64 go build -ldflags "-X main.Version=${VERSION#v} -X main.Commit=$(git rev-parse --short HEAD) -X main.BuildTime=$(date -u +%Y-%m-%dT%H:%M:%SZ)" -o lightspeed-darwin-amd64 cmd/main.go
+          # build darwin/arm64
+          GOOS=darwin GOARCH=arm64 go build -ldflags "-X main.Version=${VERSION#v} -X main.Commit=$(git rev-parse --short HEAD) -X main.BuildTime=$(date -u +%Y-%m-%dT%H:%M:%SZ)" -o lightspeed-darwin-arm64 cmd/main.go
 
       - name: Create release and upload binaries
         uses: ncipollo/release-action@v1
@@ -50,6 +56,9 @@ jobs:
           artifacts: |
             ./lightspeed-linux-amd64
             ./lightspeed-linux-arm64
+            ./lightspeed-windows-amd64.exe
+            ./lightspeed-darwin-amd64
+            ./lightspeed-darwin-arm64
         env:
           GITHUB_TOKEN: ${{ secrets.GB_TOKEN }}
 
