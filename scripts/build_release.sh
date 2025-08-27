@@ -60,6 +60,13 @@ for t in "${TARGETS[@]}"; do
   ASSETS_BACKUP="$ROOT_DIR/assets/static.bak"
   CLEAN_ASSETS=0
   RESTORE_ASSETS=0
+  # if web/static is missing index.html, try to populate it from web/static.testbak
+  if [ -d "$ROOT_DIR/web/static" ]; then
+    if [ ! -f "$ROOT_DIR/web/static/index.html" ] && [ -d "$ROOT_DIR/web/static.testbak" ]; then
+      echo "web/static missing index.html; copying from web/static.testbak"
+      cp -r "$ROOT_DIR/web/static.testbak/." "$ROOT_DIR/web/static/"
+    fi
+  fi
   if [ -d "$ROOT_DIR/web/static" ]; then
     # if assets/static already exists, back it up and restore later
     if [ -d "$TMP_ASSETS_DIR" ]; then

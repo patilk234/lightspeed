@@ -116,14 +116,49 @@ func main() {
 		}
 	}
 
-	// choose static handler: on-disk directory if available, otherwise use embedded FS
+	// choose static handler: allow forcing embedded assets via environment,
+	// otherwise prefer on-disk directory if it contains index.html and fall
+	// back to embedded FS. This avoids serving an empty on-disk directory
+	// (which would return 404) when a placeholder dir exists next to the
+	// executable.
+	preferEmbedded := os.Getenv("LIGHTSPEED_PREFER_EMBED") == "1"
+	if preferEmbedded {
+		log.Printf("LIGHTSPEED_PREFER_EMBED=1 set; preferring embedded assets")
+	}
 	var staticHandler http.Handler
-	if fi, err := os.Stat(staticDir); err == nil && fi.IsDir() {
-		staticHandler = http.StripPrefix("/static/", http.FileServer(http.Dir(staticDir)))
-	} else {
-		// attempt to serve embedded static files
-	if sub, err := fst.Sub(embeddedStatic, "static"); err == nil {
-			// optional debug: list embedded files when env LIGHTSPEED_DEBUG_EMBED=1
+	if !preferEmbedded {
+		if fi, err := os.Stat(staticDir); err == nil && fi.IsDir() {
+			// check for index.html inside the static dir; if missing, use embedded
+			indexPath := filepath.Join(staticDir, "index.html")
+			if _, err := os.Stat(indexPath); err == nil {
+				log.Printf("serving static files from disk: %s", staticDir)
+				staticHandler = http.StripPrefix("/static/", http.FileServer(http.Dir(staticDir)))
+			} else {
+				log.Printf("static dir %s exists but index.html missing, falling back to embedded assets", staticDir)
+				// attempt to serve embedded static files
+				if sub, err := fst.Sub(embeddedStatic, "static"); err == nil {
+					if os.Getenv("LIGHTSPEED_DEBUG_EMBED") == "1" {
+						log.Printf("embedded static files:")
+						if ents, err := fst.ReadDir(sub, "."); err == nil {
+							for _, e := range ents {
+								log.Printf(" - %s", e.Name())
+							}
+						} else {
+							log.Printf(" - readdir error: %v", err)
+						}
+					}
+					staticHandler = http.StripPrefix("/static/", http.FileServer(http.FS(sub)))
+				} else {
+					staticHandler = http.NotFoundHandler()
+				}
+			}
+		}
+	}
+	// If staticHandler wasn't set by disk path above (either preferEmbedded was
+	// true or disk path didn't yield a handler), try embedded.
+	if staticHandler == nil {
+		if sub, err := fst.Sub(embeddedStatic, "static"); err == nil {
+			log.Printf("serving embedded static files")
 			if os.Getenv("LIGHTSPEED_DEBUG_EMBED") == "1" {
 				log.Printf("embedded static files:")
 				if ents, err := fst.ReadDir(sub, "."); err == nil {
@@ -136,7 +171,6 @@ func main() {
 			}
 			staticHandler = http.StripPrefix("/static/", http.FileServer(http.FS(sub)))
 		} else {
-			// last resort: 404 handler
 			staticHandler = http.NotFoundHandler()
 		}
 	}
